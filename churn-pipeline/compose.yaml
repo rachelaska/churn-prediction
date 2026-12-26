@@ -1,0 +1,33 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: churn
+      POSTGRES_PASSWORD: churn
+      POSTGRES_DB: churn
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["postgres-data:/var/lib/postgresql/data", "./sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U churn"]
+      interval: 5s
+      retries: 20
+  mlflow:
+    build: .
+    command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000", "--backend-store-uri", "sqlite:////tracking/mlflow.db", "--serve-artifacts", "--artifacts-destination", "/tracking/artifacts"]
+    ports: ["127.0.0.1:5000:5000"]
+    volumes: ["tracking-data:/tracking"]
+  api:
+    build: .
+    command: ["uvicorn", "churn.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MODEL_NAME: kkbox-churn
+      ACTION_COST: "5"
+      CHURN_LOSS: "50"
+      ACTION_EFFECTIVENESS: "0.5"
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on: [mlflow]
+    profiles: [serving]
+volumes:
+  postgres-data:
+  tracking-data:
