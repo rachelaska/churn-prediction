@@ -1,4 +1,4 @@
-# Automated churn prediction
+# Automated Churn Prediction
 
 A hands-on, local learning project using Python, PostgreSQL, Airflow, MLflow and FastAPI.
 
