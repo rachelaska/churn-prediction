@@ -71,3 +71,7 @@ For local API development, start `python -m uvicorn churn.api:app` and open [Fas
 - [Prediction service](churn-pipeline/churn/api.py)
 
 Run unit tests from `churn-pipeline/` with `python -m pytest -q`. The scheduled workflow skips snapshots already registered. Retraining on a genuinely new labeled cohort remains to be tested.
+
+## Contract summary LLM
+
+[Project guide](contract-summary/README.md) — Compare prompting, ChromaDB retrieval and PEFT/LoRA using CUAD, with an offline demonstration and evaluation metrics.
