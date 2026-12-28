@@ -1,77 +1,80 @@
-# Contract summary LLM
+# Contract Summary LLM
 
-Compare direct prompting, retrieval-augmented prompting and a LoRA-adapted causal language model on the same contracts. The demo reports per-contract summaries, latency, token counts, estimated token cost and error indicators.
+A small experiment comparing direct prompting, ChromaDB retrieval and LoRA adaptation for extracting contract information with Qwen2.5-0.5B-Instruct.
 
-## Quick start
+## Recorded experiment
 
-From this directory, the offline demonstration needs only Python 3.11 or newer.
+Five CUAD training contracts produced 10 usable training examples. LoRA updated 4,399,104 parameters, about 0.88% of the model. Training ran on Apple Silicon.
 
-```bash
-python3 -m contract_summary.cli demo
-```
-
-This uses two fictional contracts and deterministic extractive baselines. It does not run an LLM or simulate fine-tuning.
-
-## Model comparison
-
-Use a Python 3.11 environment with sufficient RAM and disk for model downloads. GPU acceleration is optional; CPU training can be slow. Network access is required for the first run.
-
-```bash
-python3.11 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m contract_summary.cli train --limit 50 --epochs 1
-python -m contract_summary.cli compare --adapter artifacts/lora --limit 5 > results.json
-python -m pytest -q
-```
-
-The default model is Qwen/Qwen2.5-0.5B-Instruct. Pass the same `--base` to training and comparison to change it. Training saves a PEFT adapter locally. The comparison loads the base and adapter, and uses a ChromaDB in-memory collection with MiniLM embeddings for retrieval. It retrieves up to four overlapping chunks per contract. Model loading and embedding initialization are excluded from timings; retrieval and generation are included. Each method runs sequentially, so timings are indicative and can include warm-up effects.
-
-Optional `--input-cost` and `--output-cost` specify hypothetical USD per million model tokens. Defaults are zero for local inference. Training, embedding, hardware and storage costs are excluded.
-
-## Evaluation
-
-The [CUAD QA dataset](https://huggingface.co/datasets/theatticusproject/cuad-qa) supplies contract text and expert-marked spans. Training uses its train split and comparison uses its test split. The first six distinct annotated spans per contract form an extractive reference. These are proxy targets, not expert-written summaries. Samples are sorted by title for reproducibility; small limits are not representative.
-
-Reference token F1 measures word overlap. Missing reference words and unsupported numeric strings are simple error indicators. Novel-word fraction measures vocabulary absent from the source and is not a hallucination score. Paraphrases can trigger these indicators, and factual errors can pass them. Review summaries against the contract manually before drawing conclusions. Long inputs are truncated to the model input budget, which can omit relevant clauses. Retrieval can also miss clauses. Results are research aids and require legal review.
-
-## Attribution
-
-CUAD is maintained by The Atticus Project and distributed under CC BY 4.0. See the [dataset card](https://huggingface.co/datasets/theatticusproject/cuad-qa) and [Hendrycks et al.](https://arxiv.org/abs/2103.06268). The underlying contracts may have separate rights considerations.
-
-## Recorded LoRA experiment
-
-We fine-tuned Qwen2.5-0.5B-Instruct using PEFT and LoRA on Apple Silicon.
-
-### Training
-
-- 5 CUAD training contracts
-- 10 grounded training examples
-- 4,399,104 trainable parameters (0.88% of the model)
-- Adapter saved in artifacts/lora-grounded
-
-### Comparison results
-
-One held-out CUAD contract was evaluated on expiration information.
+One held-out contract was evaluated on expiration information.
 
 | Method | Reference F1 | Time |
 |---|---:|---:|
-| Prompting | 0.235 | 1.56s |
-| RAG | 0.195 | 1.48s |
-| LoRA | 0.963 | 2.00s |
+| Prompting | 0.235 | 1.56 s |
+| RAG | 0.195 | 1.48 s |
+| LoRA | 0.963 | 2.00 s |
 
-LoRA reproduced the annotated clause, including its redacted details.
+LoRA preserved the annotated clause and its redactions in this example. These numbers cover one contract and one task. They do not establish overall model quality. F1 measures word overlap and can miss factual errors. Timings include retrieval when used and come from one run. Inference used no paid API; hardware and electricity costs were not measured.
 
-### Limitations
+The original results are in [reports/comparison.json](reports/comparison.json).
 
-The experiment covers one held-out contract and one extraction task.
-F1 measures word overlap and can miss factual errors.
-Inference ran locally without paid API calls.
-Hardware and electricity costs were not measured.
+## Setup
 
-### Reproduce training
+Run these commands from the `contract-summary` directory. Python 3.12 was used for the recorded experiment. Model and dataset downloads require network access and disk space. Training can take a long time.
 
-Run python -m contract_summary.train_grounded from the project directory.
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
 
-The dataset loader uses a deterministic contract-level split.
-Evaluation scores are recorded in reports/comparison.json.
+## Offline demo
+
+```bash
+python -m contract_summary.cli demo
+```
+
+This runs deterministic extractive baselines on fictional contracts. It does not load an LLM.
+
+## Train and evaluate
+
+Train the adapter using the grounded examples:
+
+```bash
+python -m contract_summary.train_grounded
+```
+
+The script saves the adapter to `artifacts/lora-grounded`. Running it again writes to the same location. The script uses five training contracts by default.
+
+After training, run the comparison:
+
+```bash
+python -m contract_summary.evaluate_grounded
+```
+
+This writes `reports/comparison-rerun.json`. Timing can vary between runs. The evaluation uses one contract selected from the held-out split and asks for expiration information. The comparison uses the base model for prompting and retrieval and enables the adapter for LoRA.
+
+## How the data is prepared
+
+The loader reads the official CUAD JSON file and assigns contracts to a deterministic split using a hash of each title. This is a custom approximate 80/20 split. It differs from the official benchmark split.
+
+The training script selects annotated clauses that can be found in the contract text, builds short surrounding contexts and masks prompt tokens in the training loss. Some annotations are skipped when they cannot be matched or exceed the token budget. Evaluation uses a fixed context budget, so relevant clauses can be missed.
+
+## Project files
+
+- [Data loading](contract_summary/data.py)
+- [Target preparation](contract_summary/targets.py)
+- [LoRA training](contract_summary/train_grounded.py)
+- [Evaluation](contract_summary/evaluate_grounded.py)
+- [Model and retrieval helpers](contract_summary/models.py)
+- [Unit tests](tests/test_core.py)
+
+The unit tests cover chunking and basic metrics:
+
+```bash
+python -m pytest -q
+```
+
+## Attribution
+
+CUAD is maintained by The Atticus Project and distributed under CC BY 4.0. See the [CUAD dataset](https://huggingface.co/datasets/theatticusproject/cuad) and [CUAD paper](https://arxiv.org/abs/2103.06268). The underlying contracts may have separate rights considerations.
